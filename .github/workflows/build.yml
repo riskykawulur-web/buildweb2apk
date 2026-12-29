@@ -76,9 +76,15 @@ jobs:
 
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -f "$APK_PATH" ]; then
+            BT_DIR="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -n1)"
+            ALIGNED_APK="${APK_PATH%.apk}-aligned.apk"
+            if command -v "$BT_DIR/zipalign" >/dev/null 2>&1 || [ -x "$BT_DIR/zipalign" ]; then
+              "$BT_DIR/zipalign" -p -f 4 "$APK_PATH" "$ALIGNED_APK" && mv "$ALIGNED_APK" "$APK_PATH"
+            fi
             echo "Menandatangani APK: $APK_PATH"
             keytool -genkey -v -keystore release.keystore -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass password -keypass password -dname "CN=BuildBot, OU=Dev, O=BuildBot, L=City, S=State, C=ID" || true
-            $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -n1)/apksigner sign --ks release.keystore --ks-pass pass:password --key-pass pass:password "$APK_PATH"
+            "$BT_DIR/apksigner" sign --ks release.keystore --ks-pass pass:password --key-pass pass:password "$APK_PATH"
+            "$BT_DIR/apksigner" verify --verbose "$APK_PATH"
             echo "Verifikasi tanda tangan sukses!"
           else
             echo "❌ APK release tidak ditemukan!"
@@ -122,10 +128,13 @@ jobs:
           flutter build apk --release
 
       - name: Sign Flutter APK
-        if: env.type == 'flutter' && env.build_type == 'release'
+        if: env.type == 'flutter'
         run: |
           APK_PATH=$(find flutter-project/build/app/outputs/flutter-apk -name "*.apk" | head -n 1)
           if [ -f "$APK_PATH" ]; then
+            if [ ! -f "release.keystore" ]; then
+              keytool -genkey -v -keystore release.keystore -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass password -keypass password -dname "CN=BuildBot, OU=Dev, O=BuildBot, L=City, S=State, C=ID" || true
+            fi
             $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -n1)/apksigner sign --ks release.keystore --ks-pass pass:password --key-pass pass:password "$APK_PATH"
           fi
 
